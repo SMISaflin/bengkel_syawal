@@ -1,0 +1,158 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN_BENGKEL
+  PEMILIK
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String?
+  email         String   @unique
+  password      String
+  role          Role     @default(ADMIN_BENGKEL)
+  telepon       String?
+  namaBengkel   String?
+  alamatBengkel String?
+  fotoProfil    String?  @db.Text
+  isBlocked     Boolean  @default(false) // <- Tambahkan ini
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Pelanggan {
+  id         Int      @id @default(autoincrement())
+  nama       String
+  noHp       String?
+  alamat     String?
+  kendaraan  String?
+  plat_nomor String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  transaksi TransaksiServis[]
+}
+
+model Mekanik {
+  id     Int     @id @default(autoincrement())
+  kode   String  @unique
+  nama   String
+  noHp   String?
+  alamat String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transaksi TransaksiServis[]
+}
+
+model Sparepart {
+  id        Int      @id @default(autoincrement())
+  kode      String   @unique
+  kategori  String?
+  merek     String?
+  hargaJual Decimal  @db.Decimal(12, 2)
+  stok      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  detailTransaksi DetailSparepart[]
+}
+
+model JasaServis {
+  id        Int      @id @default(autoincrement())
+  kode      String   @unique
+  nama      String
+  kategori  String?  // [FIX 1] Diubah jadi opsional
+  estimasi  String?  // [FIX 1] Diubah jadi opsional
+  harga     Decimal  @db.Decimal(12, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  detailTransaksi DetailJasa[]
+}
+
+model TransaksiServis {
+  id          Int      @id @default(autoincrement())
+  noTransaksi String   @unique
+  tanggal     DateTime @default(now())
+
+  pelangganId Int
+  pelanggan   Pelanggan @relation(fields: [pelangganId], references: [id], onDelete: Restrict) // [FIX 2] Mencegah hapus pelanggan jika ada transaksi
+
+  mekanikId Int
+  mekanik   Mekanik @relation(fields: [mekanikId], references: [id], onDelete: Restrict) // [FIX 2] Mencegah hapus mekanik jika ada transaksi
+
+  totalJasa      Decimal @default(0) @db.Decimal(12, 2)
+  totalSparepart Decimal @default(0) @db.Decimal(12, 2)
+  totalBayar     Decimal @default(0) @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  jasa      DetailJasa[]
+  sparepart DetailSparepart[]
+
+  pemasukan Pemasukan?
+}
+
+model DetailJasa {
+  id Int @id @default(autoincrement())
+
+  transaksiId Int
+  jasaId      Int
+
+  harga Decimal @db.Decimal(12, 2)
+
+  transaksi TransaksiServis @relation(fields: [transaksiId], references: [id], onDelete: Cascade)
+  jasa      JasaServis      @relation(fields: [jasaId], references: [id], onDelete: Restrict) // [FIX 2]
+
+  // [FIX 3] Dihapus constraint @@unique([transaksiId, jasaId])
+  // Alasan: Satu transaksi bisa saja mencakup jasa yang sama lebih dari 1x (misal: "Setel Rem" untuk roda depan & belakang)
+}
+
+model DetailSparepart {
+  id Int @id @default(autoincrement())
+
+  transaksiId Int
+  sparepartId Int
+
+  qty      Int     @default(1) // [FIX 4] Ditambahkan default
+  harga    Decimal @db.Decimal(12, 2)
+  subtotal Decimal @db.Decimal(12, 2)
+
+  transaksi TransaksiServis @relation(fields: [transaksiId], references: [id], onDelete: Cascade)
+  sparepart Sparepart       @relation(fields: [sparepartId], references: [id], onDelete: Restrict) // [FIX 2]
+
+  // [FIX 3] Dihapus constraint @@unique([transaksiId, sparepartId])
+}
+
+model Pemasukan {
+  id          Int      @id @default(autoincrement())
+  tanggal     DateTime @default(now())
+  keterangan  String?  // [FIX 1] Diubah jadi opsional
+
+  transaksiId Int             @unique
+  transaksi   TransaksiServis @relation(fields: [transaksiId], references: [id], onDelete: Cascade)
+
+  jumlah Decimal @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Pengeluaran {
+  id         Int      @id @default(autoincrement())
+  tanggal    DateTime @default(now())
+  kategori   String?  // [FIX 1] Diubah jadi opsional
+  penerima   String?  // [FIX 1] Diubah jadi opsional
+  keterangan String?  // [FIX 1] Diubah jadi opsional
+  jumlah     Decimal  @db.Decimal(12, 2)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
